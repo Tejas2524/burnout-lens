@@ -1,0 +1,11 @@
+.freebuff/
+.venv-export/
+.venv/
+node_modules/
+.wrangler/
+.wrangler-local/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+Untitled.ipynb

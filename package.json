@@ -1,0 +1,17 @@
+{
+  "name": "burnout-lens",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Employee burnout risk assessor powered by the exported HistGradientBoosting model, served from a Cloudflare Worker.",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild worker/index.js --bundle --format=esm --outfile=dist/worker.js --log-level=warning",
+    "export-model": "python scripts/export_model.py",
+    "parity": "python scripts/verify_parity.py",
+    "dev": "wrangler dev --config wrangler.jsonc"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "wrangler": "^4.0.0"
+  }
+}

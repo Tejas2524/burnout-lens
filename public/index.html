@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Burnout Lens — employee burnout risk check</title>
+    <meta
+      name="description"
+      content="A transparent employee burnout risk check powered by an exported HistGradientBoosting model running in a Cloudflare Worker."
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b4332'/%3E%3Cpath d='M16 7c4 4 6 7 6 11a6 6 0 1 1-12 0c0-4 2-7 6-11z' fill='%23f3b562'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#assess">Skip to assessment</a>
+
+    <header class="topbar">
+      <div class="wrap topbar-inner">
+        <a class="brand" href="#top" aria-label="Burnout Lens home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="26" height="26" role="img">
+              <rect width="32" height="32" rx="8" fill="#1b4332" />
+              <path d="M16 7c4 4 6 7 6 11a6 6 0 1 1-12 0c0-4 2-7 6-11z" fill="#f3b562" />
+            </svg>
+          </span>
+          <span class="brand-name">Burnout Lens</span>
+        </a>
+        <nav class="topnav" aria-label="Sections">
+          <a href="#assess">Assessment</a>
+          <a href="#model">The model</a>
+          <a href="#methods">Methods</a>
+        </nav>
+        <span class="pill pill-live"><span class="dot" aria-hidden="true"></span> Live inference</span>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="wrap hero-inner">
+          <p class="eyebrow">Employee wellbeing · early signal</p>
+          <h1>Notice burnout <em>before</em> it notices you.</h1>
+          <p class="lede">
+            A quick self-check across workload, support, sleep and stress. Every score comes from a
+            gradient-boosted model trained on 150,000 employee records — not a hand-written quiz.
+          </p>
+          <div class="hero-stats" id="heroStats" aria-label="Model summary">
+            <div class="stat">
+              <span class="stat-value">150k</span>
+              <span class="stat-label">training records</span>
+            </div>
+            <div class="stat">
+              <span class="stat-value">92.95%</span>
+              <span class="stat-label">held-out accuracy</span>
+            </div>
+            <div class="stat">
+              <span class="stat-value">0.605</span>
+              <span class="stat-label">macro F1 (3 classes)</span>
+            </div>
+            <div class="stat">
+              <span class="stat-value">393</span>
+              <span class="stat-label">boosted trees per score</span>
+            </div>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#assess">Start the check-in</a>
+            <a class="btn btn-ghost" href="#methods">How it works</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="assess">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>Your check-in</h2>
+            <p>
+              Answer for a typical recent week. Nothing you enter is stored or sent anywhere except
+              this site's own prediction endpoint.
+            </p>
+          </div>
+
+          <div class="assess-grid">
+            <form id="assessForm" class="card form-card" novalidate>
+              <div class="presets" role="group" aria-label="Example profiles">
+                <span class="presets-label">Try an example:</span>
+                <button type="button" class="chip" data-preset="typical">Typical week</button>
+                <button type="button" class="chip" data-preset="crunch">Heavy crunch</button>
+                <button type="button" class="chip" data-preset="balanced">Healthy balance</button>
+              </div>
+
+              <div id="formGroups" class="form-groups">
+                <p class="loading-note" role="status">Loading the assessment form…</p>
+              </div>
+
+              <div id="formError" class="form-error" role="alert" hidden></div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="submitBtn">
+                  <span class="btn-label">Run assessment</span>
+                </button>
+                <button type="reset" class="btn btn-ghost" id="resetBtn">Reset to defaults</button>
+              </div>
+            </form>
+
+            <aside class="card result-card" aria-live="polite" id="resultCard">
+              <h2 class="result-title">Result</h2>
+              <div id="resultEmpty" class="result-empty">
+                <div class="result-placeholder" aria-hidden="true">
+                  <svg viewBox="0 0 64 64" width="56" height="56">
+                    <circle cx="32" cy="32" r="28" fill="none" stroke="#d8e2dc" stroke-width="6" />
+                    <path d="M32 18v16" stroke="#1b4332" stroke-width="5" stroke-linecap="round" />
+                    <circle cx="32" cy="44" r="3.2" fill="#1b4332" />
+                  </svg>
+                </div>
+                <p>Fill in the check-in and run the assessment to see a risk breakdown.</p>
+              </div>
+
+              <div id="resultBody" hidden>
+                <p class="result-kicker">Predicted burnout level</p>
+                <div class="result-level-row">
+                  <span class="level-badge" id="levelBadge">Low</span>
+                  <span class="confidence" id="confidenceText"></span>
+                </div>
+
+                <div class="bars" id="probBars"></div>
+
+                <div class="elevated">
+                  <div class="elevated-head">
+                    <span>Likelihood of moderate or high burnout</span>
+                    <strong id="elevatedValue">0%</strong>
+                  </div>
+                  <div class="meter" role="img" aria-label="Elevated risk meter">
+                    <div class="meter-fill" id="elevatedFill"></div>
+                  </div>
+                </div>
+
+                <p class="result-note" id="resultNote"></p>
+                <p class="result-disclaimer">
+                  This is an educational estimate, not a diagnosis. If you are struggling, talk to a
+                  doctor, a counsellor, or someone you trust.
+                </p>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="model">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>Inside the model</h2>
+            <p>
+              HistGradientBoostingClassifier with targeted SMOTE oversampling, evaluated on 30,000
+              untouched rows. The class imbalance is the whole story here.
+            </p>
+          </div>
+
+          <div class="model-grid">
+            <div class="card metric-card">
+              <h3>Held-out performance</h3>
+              <table class="metric-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Class</th>
+                    <th scope="col">Precision</th>
+                    <th scope="col">Recall</th>
+                    <th scope="col">F1</th>
+                    <th scope="col">Support</th>
+                  </tr>
+                </thead>
+                <tbody id="metricsBody"></tbody>
+              </table>
+              <p class="metric-foot" id="metricsFoot"></p>
+            </div>
+
+            <div class="card metric-card">
+              <h3>Why macro F1 is the headline</h3>
+              <div class="imbalance-list" id="imbalanceList"></div>
+              <p class="small-print">
+                “High” is 0.04% of the dataset (65 rows total, 13 in the test set). A model that
+                always guesses “Low” would still score ~88% accuracy, so accuracy alone hides
+                everything interesting. Macro F1 weights all three classes equally.
+              </p>
+            </div>
+
+            <figure class="card figure-card">
+              <img
+                src="/assets/02_confusion_matrix.png"
+                alt="Confusion matrix of the HistGradientBoosting model on the held-out test set"
+                width="900"
+                height="500"
+                loading="lazy"
+              />
+              <figcaption>Confusion matrix on the 30,000-row test set.</figcaption>
+            </figure>
+
+            <figure class="card figure-card">
+              <img
+                src="/assets/03_feature_importance.png"
+                alt="Top 12 features ranked by permutation importance (macro-F1 drop)"
+                width="900"
+                height="500"
+                loading="lazy"
+              />
+              <figcaption>Permutation importance — how much macro F1 drops when a feature is shuffled.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="methods">
+        <div class="wrap methods-grid">
+          <div>
+            <h2>How a score is produced</h2>
+            <ol class="steps">
+              <li>
+                <strong>Input validation.</strong> The Worker checks all 22 fields — including the
+                permitted category values — against the model's schema before scoring.
+              </li>
+              <li>
+                <strong>Preprocessing.</strong> 18 numeric features are standardised with the training
+                set's mean and scale; the 4 categorical features are one-hot encoded, dropping the
+                first category exactly as in training.
+              </li>
+              <li>
+                <strong>Boosting.</strong> The exported model walks 393 decision trees (131 iterations
+                × 3 classes) and sums their leaf values onto the learned baseline logits.
+              </li>
+              <li>
+                <strong>Probabilities.</strong> A softmax turns the logits into Low / Moderate / High
+                probabilities. The JS implementation matches scikit-learn to within floating-point
+                noise (max difference ~5e-17 across 200 random profiles).
+              </li>
+            </ol>
+          </div>
+          <div class="callout-col">
+            <div class="callout">
+              <h3>Honest limitations</h3>
+              <ul>
+                <li>
+                  <strong>High burnout is barely learnable</strong> from this dataset: F1 is 0.16
+                  because only 65 examples exist. Treat “High” probabilities as a weak signal.
+                </li>
+                <li>
+                  The training data is a single synthetic-style survey, so scores reflect patterns in
+                  that dataset — not a clinical assessment of any individual.
+                </li>
+                <li>
+                  No data from this page is saved. The API is stateless; there is no account system or
+                  database.
+                </li>
+              </ul>
+            </div>
+            <div class="callout callout-accent">
+              <h3>Privacy &amp; safety</h3>
+              <p>
+                Self-check tools like this are a starting point for a conversation, never a
+                replacement for professional care. If things feel heavy, reaching out is a strength.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <p>Burnout Lens — an interpretable ML project built with scikit-learn and Cloudflare Workers.</p>
+        <p class="footer-links">
+          <a href="https://github.com/Tejas2524" rel="noopener noreferrer" target="_blank">GitHub</a>
+          <span aria-hidden="true">·</span>
+          <a href="/api/health">API status</a>
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
