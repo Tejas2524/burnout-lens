@@ -3,6 +3,7 @@
 An employee burnout risk self-check that runs a real scikit-learn model on the edge.
 
 **Live site:** https://burnout-lens-537yt6-preview.freebuff.site
+**Source:** https://github.com/Tejas2524/burnout-lens
 
 Enter 22 work, lifestyle and wellbeing features and get the Low / Moderate / High burnout
 probability produced by the exact `HistGradientBoostingClassifier` trained in
